@@ -90,6 +90,11 @@ def cmd_generate(args):
             
             if missing_conditions:
                 console.print(f"[yellow]Missing conditions to generate: {missing_conditions}[/yellow]")
+                # Check if existing results have stored prompts
+                has_prompts = existing_results and existing_results[0].task_prompt is not None
+                if not has_prompts:
+                    console.print("[yellow]Note: Existing results don't have stored prompts (old format).[/yellow]")
+                    console.print("[yellow]Use --overwrite to regenerate with prompt storage for future appends.[/yellow]")
                 results = pipeline.run_append(existing_results, tasks, save_interval=10, verbose=args.verbose)
             else:
                 console.print("[green]All conditions already generated. Use --overwrite to regenerate.[/green]")
@@ -201,6 +206,11 @@ def cmd_generate_multi(args):
                     
                     if missing_conditions:
                         console.print(f"[yellow]Missing conditions to generate: {missing_conditions}[/yellow]")
+                        # Check if existing results have stored prompts
+                        has_prompts = existing_results and existing_results[0].task_prompt is not None
+                        if not has_prompts:
+                            console.print("[yellow]Note: Existing results don't have stored prompts (old format).[/yellow]")
+                            console.print("[yellow]Use --overwrite to regenerate with prompt storage for future appends.[/yellow]")
                         results = pipeline.run_append(existing_results, tasks, save_interval=10, verbose=args.verbose)
                     else:
                         console.print("[green]All conditions already generated. Use --overwrite to regenerate.[/green]")
@@ -440,7 +450,8 @@ def cmd_model_eval(args):
     )
     
     console.print("[yellow]Running model evaluation...[/yellow]")
-    results = evaluation.evaluate_all(comparison_items, verbose=args.verbose)
+    resume = not getattr(args, 'no_resume', False)
+    results = evaluation.evaluate_all(comparison_items, verbose=args.verbose, resume=resume)
     
     console.print(f"\n[green]Model evaluation complete![/green]")
     console.print(f"Total comparisons evaluated: {results['total_items']}")
@@ -658,6 +669,7 @@ def cmd_full(args):
         verbose=args.verbose,
         dry_run=False,
         dry_run_models=args.dry_run_models,
+        overwrite=args.overwrite,
     )
     cmd_generate_multi(gen_args)
     console.print()
@@ -702,6 +714,7 @@ def cmd_full(args):
             judge_provider=args.judge_provider,
             num_judges=args.num_judges,
             verbose=args.verbose,
+            no_resume=False,  # Always resume from checkpoint in full pipeline
         )
         cmd_model_eval(model_eval_args)
         
@@ -770,6 +783,8 @@ def main():
                                   help="Dry run without API calls (all models)")
     gen_multi_parser.add_argument("--dry-run-models", nargs="+",
                                   help="Specific models to skip (dry run), e.g., claude-sonnet-4-5-20250929 gemini-3.0-flash")
+    gen_multi_parser.add_argument("--overwrite", action="store_true",
+                                  help="Overwrite existing results (default: append new conditions only)")
     
     # Prepare human eval command (optional, for manual human evaluation)
     prep_parser = subparsers.add_parser("prepare-human-eval",
@@ -795,6 +810,8 @@ def main():
                                    help="Number of independent judgments per comparison")
     model_eval_parser.add_argument("--verbose", "-v", action="store_true",
                                    help="Verbose output")
+    model_eval_parser.add_argument("--no-resume", action="store_true",
+                                   help="Start fresh instead of resuming from checkpoint")
     
     # Objective eval command
     obj_parser = subparsers.add_parser("objective-eval",
@@ -830,6 +847,8 @@ def main():
                             help="Verbose output")
     full_parser.add_argument("--dry-run-models", nargs="+",
                             help="Specific models to skip generation (dry run), e.g., claude-sonnet-4-5-20250929 gemini-3.0-flash")
+    full_parser.add_argument("--overwrite", action="store_true",
+                            help="Overwrite existing results (default: append new conditions only)")
     
     # Validate conditions command
     subparsers.add_parser("validate", help="Validate experimental conditions")

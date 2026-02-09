@@ -6,6 +6,10 @@ from .statistics import (
     run_mixed_effects_model,
     calculate_effect_sizes,
     analyze_by_category,
+    # Bradley-Terry model
+    fit_bradley_terry,
+    bradley_terry_significance_test,
+    BradleyTerryResult,
 )
 
 __all__ = [
@@ -14,4 +18,8 @@ __all__ = [
     "run_mixed_effects_model",
     "calculate_effect_sizes",
     "analyze_by_category",
+    # Bradley-Terry model
+    "fit_bradley_terry",
+    "bradley_terry_significance_test",
+    "BradleyTerryResult",
 ]

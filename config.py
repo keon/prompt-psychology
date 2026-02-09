@@ -45,7 +45,8 @@ AVAILABLE_MODELS = {
 }
 
 # Default models to test (one from each provider)
-DEFAULT_MODELS = ["gpt-5.2-2025-12-11", "claude-sonnet-4-5-20250929", "gemini-3.0-flash"]
+# Note: Gemini skipped for now - can be added back with: "gemini-3.0-flash"
+DEFAULT_MODELS = ["gpt-5.2-2025-12-11", "claude-sonnet-4-5-20250929"]
 
 
 @dataclass

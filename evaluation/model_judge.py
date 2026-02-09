@@ -316,6 +316,8 @@ class ModelJudge:
 class ModelEvaluation:
     """
     Manager for model-based evaluation of all comparison pairs.
+    
+    Supports resuming from checkpoint if evaluation was interrupted.
     """
     
     def __init__(
@@ -329,10 +331,36 @@ class ModelEvaluation:
         
         self.results: list[dict] = []
     
+    def _load_checkpoint(self) -> tuple[list[dict], set[str]]:
+        """
+        Load existing checkpoint if present.
+        
+        Returns:
+            (existing_results, completed_comparison_ids)
+        """
+        checkpoint_path = self.output_dir / "checkpoint.json"
+        
+        if not checkpoint_path.exists():
+            return [], set()
+        
+        try:
+            with open(checkpoint_path) as f:
+                data = json.load(f)
+            
+            results = data.get("results", [])
+            completed_ids = {r["comparison_id"] for r in results}
+            
+            return results, completed_ids
+        
+        except (json.JSONDecodeError, KeyError) as e:
+            print(f"Warning: Could not load checkpoint: {e}")
+            return [], set()
+    
     def evaluate_all(
         self,
         comparison_items: list[dict],
         verbose: bool = True,
+        resume: bool = True,
     ) -> dict:
         """
         Evaluate all comparison pairs using the model judge.
@@ -348,15 +376,42 @@ class ModelEvaluation:
                 - _condition_1, _condition_2 (hidden)
                 - _display_order (hidden)
             verbose: Print progress
+            resume: If True, resume from checkpoint (default: True)
         
         Returns:
             Results dictionary with all judgments
         """
-        all_judgments = []
+        # Load existing checkpoint if resuming
+        if resume:
+            existing_results, completed_ids = self._load_checkpoint()
+            if existing_results:
+                print(f"Resuming from checkpoint: {len(existing_results)} comparisons already completed")
+        else:
+            existing_results, completed_ids = [], set()
         
-        for i, item in enumerate(comparison_items):
+        # Filter to only items not yet completed
+        pending_items = [
+            item for item in comparison_items 
+            if item["comparison_id"] not in completed_ids
+        ]
+        
+        if verbose:
+            print(f"Total comparisons: {len(comparison_items)}")
+            print(f"Already completed: {len(completed_ids)}")
+            print(f"Remaining: {len(pending_items)}")
+        
+        if not pending_items:
+            print("All comparisons already completed!")
+            return self._save_results(existing_results)
+        
+        # Start with existing results
+        all_judgments = list(existing_results)
+        
+        for i, item in enumerate(pending_items):
             if verbose:
-                print(f"Evaluating {i+1}/{len(comparison_items)}: {item['comparison_id']}")
+                progress = len(all_judgments) + 1
+                total = len(comparison_items)
+                print(f"Evaluating {progress}/{total}: {item['comparison_id']}")
             
             # Get multiple judgments
             judgments = self.judge.judge_pair_multi(
@@ -385,6 +440,9 @@ class ModelEvaluation:
             # Periodic save
             if (i + 1) % 10 == 0:
                 self._save_checkpoint(all_judgments)
+        
+        # Final checkpoint before saving results
+        self._save_checkpoint(all_judgments)
         
         # Final save
         return self._save_results(all_judgments)
@@ -416,6 +474,13 @@ class ModelEvaluation:
             json.dump(data, f, indent=2)
         
         print(f"Results saved to: {path}")
+        
+        # Clean up checkpoint after successful save
+        checkpoint_path = self.output_dir / "checkpoint.json"
+        if checkpoint_path.exists():
+            checkpoint_path.unlink()
+            print("Checkpoint cleaned up")
+        
         return data
 
 

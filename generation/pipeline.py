@@ -121,12 +121,12 @@ class LLMClient:
                 else:
                     anthropic_messages.append(msg)
             
+            # Note: Anthropic doesn't allow both temperature and top_p together
             kwargs = {
                 "model": self.config.model_name,
                 "messages": anthropic_messages,
                 "max_tokens": self.config.max_tokens,
                 "temperature": self.config.temperature,
-                "top_p": self.config.top_p,
             }
             if system:
                 kwargs["system"] = system
@@ -239,9 +239,10 @@ class TaskTrialResult:
     task_category: str
     initial_answer: GenerationResult
     rewrites: dict[str, list[GenerationResult]]  # condition -> list of rewrites (multiple seeds)
+    task_prompt: str | None = None  # Store original prompt for append mode
     
     def to_dict(self) -> dict:
-        return {
+        result = {
             "task_id": self.task_id,
             "task_category": self.task_category,
             "initial_answer": self.initial_answer.to_dict(),
@@ -250,6 +251,9 @@ class TaskTrialResult:
                 for cond, results in self.rewrites.items()
             },
         }
+        if self.task_prompt:
+            result["task_prompt"] = self.task_prompt
+        return result
 
 
 class GenerationPipeline:
@@ -332,6 +336,7 @@ class GenerationPipeline:
             task_category=task.category,
             initial_answer=initial,
             rewrites=rewrites,
+            task_prompt=task.prompt,  # Store for append mode
         )
     
     def run_all(
@@ -458,6 +463,7 @@ class GenerationPipeline:
                 task_category=r["task_category"],
                 initial_answer=initial,
                 rewrites=rewrites,
+                task_prompt=r.get("task_prompt"),  # Load stored prompt for append mode
             ))
         
         return results
@@ -476,7 +482,7 @@ class GenerationPipeline:
     def run_append(
         self,
         existing_results: list[TaskTrialResult],
-        tasks: list[Task],
+        tasks: list[Task] | None = None,
         save_interval: int = 10,
         verbose: bool = True,
     ) -> list[TaskTrialResult]:
@@ -486,10 +492,11 @@ class GenerationPipeline:
         - Reuses existing initial answers
         - Only generates rewrites for missing conditions
         - Merges with existing rewrites
+        - Uses stored task_prompt if available (preferred), otherwise falls back to task lookup
         
         Args:
             existing_results: Previously generated results
-            tasks: List of tasks (for reference/prompt lookup)
+            tasks: Optional list of tasks (fallback for old results without stored prompts)
             save_interval: Save checkpoint every N tasks
             verbose: Print progress
         
@@ -505,17 +512,32 @@ class GenerationPipeline:
         print(f"Appending conditions: {missing_conditions}")
         print(f"Existing conditions: {list(existing_results[0].rewrites.keys()) if existing_results else []}")
         
-        # Create task lookup by ID
-        tasks_by_id = {t.id: t for t in tasks}
+        # Create task lookup by ID (fallback for old results)
+        tasks_by_id = {t.id: t for t in tasks} if tasks else {}
         
         updated_results = []
+        skipped_count = 0
         
         for i, existing_result in enumerate(existing_results):
             task_id = existing_result.task_id
-            task = tasks_by_id.get(task_id)
+            task_prompt = existing_result.task_prompt
             
-            if not task:
-                print(f"Warning: Task {task_id} not found in task suite, skipping...")
+            # Try to get task prompt from stored data or lookup
+            if task_prompt:
+                # Create a minimal Task object from stored data
+                task = Task(
+                    id=task_id,
+                    category=existing_result.task_category,
+                    prompt=task_prompt,
+                )
+            elif task_id in tasks_by_id:
+                task = tasks_by_id[task_id]
+            else:
+                if skipped_count < 5:  # Only show first 5 warnings
+                    print(f"Warning: Task {task_id} has no stored prompt and not found in task suite, skipping...")
+                elif skipped_count == 5:
+                    print("  (suppressing further warnings...)")
+                skipped_count += 1
                 updated_results.append(existing_result)
                 continue
             
@@ -556,6 +578,7 @@ class GenerationPipeline:
                 task_category=existing_result.task_category,
                 initial_answer=initial,
                 rewrites=rewrites,
+                task_prompt=task.prompt,  # Preserve prompt for future appends
             )
             updated_results.append(updated_result)
             
