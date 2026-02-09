@@ -152,7 +152,6 @@ python run_experiment.py prepare-human-eval --input data/generations/<model>/res
 exp/
 ├── config.py                 # Experiment configuration
 ├── run_experiment.py         # Main CLI runner
-├── PRE_REGISTRATION.md       # Pre-registration template
 ├── prompts/
 │   └── conditions.py         # A/B/C condition definitions
 ├── tasks/
@@ -201,14 +200,6 @@ The hypothesis is accepted only if:
 1. **C beats A** by ≥8 percentage points in blinded pairwise wins
 2. **Effect generalizes** across ≥2 task categories
 3. **Results replicate** in a second independent run
-
-## Pre-Registration
-
-Before running the experiment:
-
-1. Fill out `PRE_REGISTRATION.md` completely
-2. Commit and tag the repository
-3. Do not modify experimental parameters after this point
 
 ## Extending the Framework
 
