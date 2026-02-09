@@ -233,15 +233,3 @@ CONDITION_PROMPTS["F"] = ConditionPrompt(
 ## License
 
 MIT
-
-## Citation
-
-If you use this framework, please cite:
-
-```
-@software{psych_feedback_experiment,
-  title = {Psychology-Framed Feedback Experiment Framework},
-  year = {2024},
-  url = {https://github.com/...}
-}
-```
